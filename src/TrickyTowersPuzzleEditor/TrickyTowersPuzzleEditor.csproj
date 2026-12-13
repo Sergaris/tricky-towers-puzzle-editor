@@ -23,6 +23,10 @@
     <Error Condition="!Exists('$(BepInExCoreDir)/BepInEx.dll')" Text="BepInEx core not found in $(BepInExCoreDir). Run ./build.sh (it downloads BepInEx 5.4.23.6 x86)." />
   </Target>
   <ItemGroup>
+    <!-- Pure logic is source-linked (net35 game mscorlib ≠ net8 Logic assembly). Only top-level .cs — never obj/. -->
+    <Compile Include="..\TrickyTowersPuzzleEditor.Logic\*.cs" Link="Logic\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <Reference Include="mscorlib"><HintPath>$(GameManagedDir)/mscorlib.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="System"><HintPath>$(GameManagedDir)/System.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="System.Core"><HintPath>$(GameManagedDir)/System.Core.dll</HintPath><Private>false</Private></Reference>

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Nullable>disable</Nullable>
+    <AssemblyName>TrickyTowersPuzzleEditor-Setup</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace>TrickyTowersPuzzleEditor.Installer</RootNamespace>
+    <Root>$(MSBuildThisFileDirectory)../../</Root>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))=/_/</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(Root)manifest/installer.json" LogicalName="installer.json" />
+    <EmbeddedResource Include="$(Root)src/TrickyTowersPuzzleEditor/bin/Release/net35/TrickyTowersPuzzleEditor.dll" LogicalName="TrickyTowersPuzzleEditor.dll" />
+    <EmbeddedResource Include="$(Root)THIRD-PARTY-NOTICES.md" LogicalName="THIRD-PARTY-NOTICES.md" Condition="Exists('$(Root)THIRD-PARTY-NOTICES.md')" />
+    <!-- Offline BepInEx x86 zip: required for a complete embed (OTH-LAN truncated-embed bug). build.sh downloads + sha256-checks first. -->
+    <EmbeddedResource Include="$(Root)lib/BepInEx_win_x86_5.4.23.6.zip" LogicalName="bepinex.zip" Condition="Exists('$(Root)lib/BepInEx_win_x86_5.4.23.6.zip')" />
+  </ItemGroup>
+</Project>

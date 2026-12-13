@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>TrickyTowersPuzzleEditor.Installer.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Microsoft.Win32.Registry" Version="5.0.0" />
+  </ItemGroup>
+  <!-- Installer core (no WinForms): real Install/Uninstall for e2e + pure helpers. -->
+  <ItemGroup>
+    <Compile Include="../../src/TrickyTowersPuzzleEditor.Installer/PayloadLogic.cs" Link="PayloadLogic.cs" />
+    <Compile Include="../../src/TrickyTowersPuzzleEditor.Installer/SteamLogic.cs" Link="SteamLogic.cs" />
+    <Compile Include="../../src/TrickyTowersPuzzleEditor.Installer/InstallState.cs" Link="InstallState.cs" />
+    <Compile Include="../../src/TrickyTowersPuzzleEditor.Installer/InstallOps.cs" Link="InstallOps.cs" />
+    <Compile Include="../../src/TrickyTowersPuzzleEditor.Installer/Installer.cs" Link="Installer.cs" />
+    <Compile Include="../../src/TrickyTowersPuzzleEditor.Installer/Payload.cs" Link="Payload.cs" />
+    <Compile Include="../../src/TrickyTowersPuzzleEditor.Installer/Log.cs" Link="Log.cs" />
+    <Compile Include="../../src/TrickyTowersPuzzleEditor.Installer/UiText.cs" Link="UiText.cs" />
+    <Compile Include="../../src/TrickyTowersPuzzleEditor.Installer/Steam.cs" Link="Steam.cs" />
+  </ItemGroup>
+</Project>

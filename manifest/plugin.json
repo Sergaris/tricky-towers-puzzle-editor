@@ -1,0 +1,20 @@
+{
+  "guid": "sergaris.trickytowers.puzzleeditor",
+  "name": "Tricky Towers Puzzle Editor",
+  "version": "0.1.5",
+  "game": {
+    "name": "Tricky Towers",
+    "steamAppId": 437920,
+    "steamBuildId": 4284942,
+    "unity": "5.5.1p3",
+    "backend": "Mono",
+    "arch": "x86"
+  },
+  "loader": {
+    "name": "BepInEx",
+    "version": "5.4.23.6",
+    "package": "BepInEx_win_x86_5.4.23.6.zip",
+    "sha256": "a4024dafaca5d3784097e34b3c2921415030c0b461e52f30053ed8914be9622d"
+  },
+  "targetFramework": "net35"
+}

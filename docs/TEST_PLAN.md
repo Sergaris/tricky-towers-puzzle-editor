@@ -1,24 +1,52 @@
 # In-game test plan (Cheese, only with the owner's permission; never online)
 
 Setup: install BepInEx 5.4.23.6 **x86** into the game folder (owner's go needed), drop the plugin, launch once,
-check `BepInEx/LogOutput.log` for "Tricky Towers Puzzle Editor … loaded".
+check `BepInEx/LogOutput.log` for "Tricky Towers Puzzle Editor 0.1.2 loaded".
 
-## Skeleton (v0.0.x probes)
-1. Endless Puzzle: finish batch 1 → log shows `[probe] _SpawnBlocks` then `[probe] GeneratePositions(...)` with 4 positions;
-   compare with where the blocks appear (x half-integers, whole rows) → confirms coordinates = world space.
-2. Race/Survival/local multiplayer Puzzle → no probe lines (hooks are Endless-Puzzle-only).
-3. `Enabled=false` → log says no patches; game identical.
+Config file (created on first launch): `BepInEx/config/sergaris.trickytowers.puzzleeditor.cfg`.
 
-## Editor (when implemented)
-4. The ghost follows the mouse, snaps to columns ±0.5…±6.5 and rows; green/red is correct (occupied, outside the area, duplicate).
-5. LMB place ×4, counter 1/4…4/4; undo (Ctrl+Z, Backspace, B) removes the last; confirm spawns exactly at the chosen cells.
-6. A full level with keyboard only, and with gamepad only.
-7. Esc during placement never spawns random blocks; editor menu → game pause menu → Quit and Retry work, no stuck state, no errors.
-8. Tower close to the laser (few or no free rows) → the editor offers confirming fewer blocks; the vanilla NRE case is not hit.
-9. Steam overlay (Shift+Tab) during placement → the editor is still responsive after closing it.
-10. Pressing J (Undo spell) during placement does nothing; after confirm the Undo spell works as before.
-11. Game over after an edited run → no leaderboard upload (log + leaderboard), highscore unchanged.
-12. Check that every `FLOOR_PUZZLE_PRO_PIECE_1..11` is 1×1 (decides whether rotation is cosmetic).
-13. Can falling bricks reach columns ±6.5 in Endless Puzzle? (GAME_API §3 note.)
-14. Replay mode: record a 3-level layout, replay it, corrupt the JSON → message, no crash, no randomness.
-15. Retry twice and quit to the menu → start another mode: no leftover ghosts, no input blocking.
+## A. Master switch / isolation
+1. `General.Enabled = false` → log: "Disabled in config; no patches"; Endless Puzzle level-up places **vanilla random** obstacles; no editor UI.
+2. Re-enable `Enabled = true`, restart game. Race / Survival / local multiplayer Puzzle → **no** editor UI, no input block, vanilla behaviour.
+3. Endless Puzzle only: after batch 1 (first 6 bricks), laser rises → editor opens (log `[patch] …_SpawnBlocks() prefix` and `[editor] open …`). **No** random blocks appear until confirm.
+
+## B. Placement UX (untested in game until run)
+4. **(B3)** Ghost is **visible** on the tower camera (same layer as obstacles); green/red tint works; placed markers visible; no one-frame brick shove from ghost colliders.
+5. Ghost follows the mouse; snaps to columns ±0.5…±6.5 and whole rows between TOWER_HEIGHT+1 and TARGET_HEIGHT−CAMERA_OFFSET.
+6. Green = free cell; red = occupied / outside / duplicate. Validity message in the hint panel.
+7. LMB (or Enter/Space / gamepad A) places; counter shows 1/4…4/4; at 4/4 confirm prompt appears.
+8. Undo: Ctrl+Z, Backspace, Z, MMB, or gamepad B removes the last block.
+9. **(M2)** On confirm prompt, Esc/B returns to placing (does **not** open the editor menu / bounce straight back to confirm). Enter/A from a full set re-opens confirm.
+10. **(M3)** RMB / wheel / Q/E / bumpers cycle skin 1–11; after confirm the **spawned** obstacle uses that skin (not a random other one). Log: `fixed-variant effects enqueued`.
+11. Confirm → blocks on chosen cells with spawn sound; brick spawning resumes; Undo spell (J) works again after confirm.
+12. During placement, J (Undo spell) and brick moves do nothing. F1 toggles the hint panel.
+13. Confirm-frame leak: after confirm, Space/Enter on that same frame must not move/rotate a new brick.
+
+## C. Keyboard-only and gamepad-only
+14. One full level using only keyboard (WASD/arrows, Enter, Backspace, Q/E, Esc).
+15. **(M1)** Gamepad-only: D-pad/stick aim; A place/confirm; B undo/back; bumpers cycle skin; Start → menu; in menu **X = Clear all**, **Y = Open game pause**, B/Esc = back. Gamepad-only player can Quit/Retry via Y → pause menu.
+
+## D. Cancel / menu / lifecycle (no randomness)
+16. Esc during placing → editor menu. Esc/B again → continue placing. **Never** spawns random blocks.
+17. **(B2)** Editor menu → key `3` or gamepad Y → game pause opens **immediately** (or banner asks for Esc). Resume returns to the editor (ghost back, input blocked again, still no obstacles until confirm). Esc while pause never appeared also returns to editor. Quit/Retry still clean.
+18. Editor menu → pause → Retry twice, then quit to menu → start Race: no ghost, no input block.
+19. **(B1)** After an edited Puzzle run (even quit mid-level), play Endless Race / Endless Survival (and if owner allows: a local/online match) → scores **do** register. Puzzle game-over after edit → log `[leaderboard] skipped RegisterScore`; Puzzle highscore unchanged.
+20. Steam overlay (Shift+Tab) during placement → after close, editor still responds (unscaled time).
+
+## E. Edge cases
+21. Tower close to the laser (few/no free rows) → confirm K&lt;4 (or 0); vanilla NRE must **not** occur.
+22. `Editor.ExtendedArea = true` → rows below vanilla rowMin aimable when free (optional).
+23. **(M6)** If editor open fails (force via broken state if reproducible) → banner on screen, 0 obstacles, no random, `EditedRun` set so score still skipped.
+
+## F. Layouts (secondary)
+24. **(M7)** `Mode = LiveRecord`, `LayoutName = test` with **no** prior file → no "Layout load failed" banner; first confirm creates the JSON.
+25. Play 3 level-ups placing deliberately → `BepInEx/config/TrickyTowersPuzzleEditor/layouts/test.json` has `version`, `levels[].level`, `blocks[].x/dy/variant`.
+26. `Mode = Replay`, `ReplayAutoConfirm = false` → pre-fill; invalid cells red; fix then confirm; no randomness.
+27. `ReplayAutoConfirm = true` with valid layout → auto-spawns when all cells valid.
+28. Corrupt JSON → message, Live placement, **no crash**, **no random**.
+
+## G. Coordinate / asset probes
+29. **(M4)** Set `Debug.ProbeOnly = true`, restart. Endless Puzzle level-up stays **vanilla** (random obstacles). Log shows `[probe] GeneratePositions(...)` with 4 points **and** `[probe] FLOOR_PUZZLE_PRO_PIECE_n BoxCollider2D size=… offset=…`. Compare probe positions to where blocks appear (pivot vs centre). Then set ProbeOnly=false for normal editor use.
+30. With ProbeOnly=false: confirm a cell; spawned obstacle world position matches the ghost cell (half-integer x, whole y).
+31. Visually check skins 1–11 are 1×1.
+32. Can falling bricks reach columns ±6.5 in Endless Puzzle?

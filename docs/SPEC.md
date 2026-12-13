@@ -10,7 +10,7 @@ obstacle positions at all**. Saved layouts are a secondary feature.
    player must fix it.
 2. Singleplayer only: the only gameplay hook is `EndlessPuzzleGameModePlayController._SpawnBlocks` (class used only by Endless
    Puzzle). Online/local multiplayer and other modes must behave exactly as vanilla. `Enabled=false` in config → zero patches.
-3. Runs that used the editor must **not** be submitted to Steam leaderboards or the local highscore (GAME_API §8).
+3. Runs that used the editor must **not** be submitted to Steam leaderboards or the local highscore.
 4. Never leave the run stuck: every editor session ends by enqueueing the spawn effects + `_endFlowEffect`, or the run is quit.
 
 ## Flow

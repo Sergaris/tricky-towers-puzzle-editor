@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>TrickyTowersPuzzleEditor.Logic</RootNamespace>
+    <AssemblyName>TrickyTowersPuzzleEditor.Logic</AssemblyName>
+    <!-- Pure logic; compiled again into the net35 plugin via Compile Include (no assembly ref). -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

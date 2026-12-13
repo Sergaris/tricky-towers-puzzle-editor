@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "mod": "TrickyTowersPuzzleEditor",
+  "modVersion": "0.1.5",
+  "steamAppId": 437920,
+  "gameExe": "TrickyTowers.exe",
+  "gameFolderName": "Tricky Towers",
+  "pluginRelativePath": "BepInEx/plugins/TrickyTowersPuzzleEditor/TrickyTowersPuzzleEditor.dll",
+  "stateDirName": "TrickyTowersPuzzleEditor",
+  "bepinex": {
+    "version": "5.4.23.6",
+    "arch": "x86",
+    "zip": "BepInEx_win_x86_5.4.23.6.zip",
+    "url": "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/BepInEx_win_x86_5.4.23.6.zip",
+    "sha256": "a4024dafaca5d3784097e34b3c2921415030c0b461e52f30053ed8914be9622d"
+  },
+  "targetSteamBuildId": "4284942",
+  "notes": "Early test build; not yet verified in the real game."
+}
