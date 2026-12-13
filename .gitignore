@@ -1,0 +1,11 @@
+bin/
+obj/
+artifacts/
+lib/
+*.user
+.vs/
+.idea/
+# never commit game assemblies, reference stubs or decompiled sources
+Managed/
+decomp/
+*.dll
