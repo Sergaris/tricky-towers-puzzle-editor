@@ -64,5 +64,25 @@ namespace TrickyTowersPuzzleEditor.Editor
                 return false;
             }
         }
+
+        /// <summary>
+        /// Visible camera bottom in world Y. Fallback = towerHeight − 20 when unread.
+        /// </summary>
+        public static float ReadCameraBottomEdge(EndlessPuzzleGameModePlayController ctl, float towerHeightFallback)
+        {
+            try
+            {
+                var controllers = GameControllers(ctl);
+                if (controllers == null || controllers.Count == 0) return towerHeightFallback - 20f;
+                AbstractGameController gc = controllers[0];
+                if (gc == null || gc.zoomableCamera == null) return towerHeightFallback - 20f;
+                return gc.zoomableCamera.bottomEdge;
+            }
+            catch (System.Exception e)
+            {
+                Plugin.Log.LogWarning("[editor] ReadCameraBottomEdge failed: " + e.Message);
+                return towerHeightFallback - 20f;
+            }
+        }
     }
 }

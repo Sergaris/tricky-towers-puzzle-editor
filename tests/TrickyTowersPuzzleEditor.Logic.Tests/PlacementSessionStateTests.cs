@@ -86,5 +86,29 @@ namespace TrickyTowersPuzzleEditor.Logic.Tests
             s.CycleVariant(1);
             Assert.Equal(1, s.Variant);
         }
+
+        [Fact]
+        public void Open_TargetCount_CapsAtFreeCells()
+        {
+            var grid = GridSpec.FromMaxAbsX(6.5f);
+            var s = new PlacementSessionState();
+            s.Open(4, 5, 8, availableCellCount: 3, targetCount: 5, grid, vanillaRowMin: 8);
+            Assert.Equal(5, s.TargetCount);
+            Assert.Equal(3, s.MaxPlaceable);
+            Assert.Equal(8, s.VanillaRowMin);
+            Assert.Equal(grid.MaxAbsX, s.Grid.MaxAbsX);
+        }
+
+        [Fact]
+        public void Prefill_CapsAtTargetCount()
+        {
+            var s = new PlacementSessionState();
+            s.Open(1, 5, 10, 10, 4, GridSpec.Vanilla, 5);
+            var blocks = new System.Collections.Generic.List<PlacedBlock>();
+            for (int i = 0; i < 6; i++)
+                blocks.Add(new PlacedBlock(0.5f + i, 5, 1));
+            s.Prefill(blocks);
+            Assert.Equal(4, s.PlacedCount);
+        }
     }
 }

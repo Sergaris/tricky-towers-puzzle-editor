@@ -11,7 +11,7 @@ namespace TrickyTowersPuzzleEditor.Editor
     internal sealed class Ghost
     {
         private GameObject _ghostGo;
-        private readonly List<GameObject> _placedMarkers = new List<GameObject>(4);
+        private readonly List<GameObject> _placedMarkers = new List<GameObject>(16);
         private int _loadedVariant = -1;
         private int _towerLayer;
         private bool _layerSet;
@@ -46,16 +46,22 @@ namespace TrickyTowersPuzzleEditor.Editor
             Cursor.lockState = _cursorLock;
         }
 
+        /// <summary>Drawn above tower/brick sprites (sortingOrder + z toward camera).</summary>
+        private const int GhostSortingOrder = 32000;
+        private const float GhostZ = -1f;
+
         public void UpdateGhost(float x, int y, int variant, bool valid)
         {
             EnsureGhost(variant);
             if (_ghostGo == null) return;
-            _ghostGo.transform.position = new Vector3(x, y, 0f);
+            // z toward camera so red/green ghost is not hidden behind tower sprites (round-10).
+            _ghostGo.transform.position = new Vector3(x, y, GhostZ);
             _ghostGo.SetActive(true);
             Color tint = valid
                 ? new Color(0.3f, 1f, 0.3f, 0.55f)
                 : new Color(1f, 0.25f, 0.25f, 0.55f);
             ApplyTint(_ghostGo, tint);
+            BringSpritesToFront(_ghostGo);
         }
 
         public void HideGhost()
@@ -63,12 +69,14 @@ namespace TrickyTowersPuzzleEditor.Editor
             if (_ghostGo != null) _ghostGo.SetActive(false);
         }
 
-        public void SyncPlacedMarkers(IList<Logic.PlacedBlock> placed, int rowMin, int rowMax, GameObject worldContainer)
+        public void SyncPlacedMarkers(IList<Logic.PlacedBlock> placed, int rowMin, int rowMax,
+            Logic.GridSpec grid, GameObject worldContainer)
         {
             // Only when the tower layer changes — not every frame (round-2 polish).
             if (worldContainer != null)
                 SetTowerLayer(worldContainer.layer);
 
+            Logic.GridSpec g = grid ?? Logic.GridSpec.Vanilla;
             while (_placedMarkers.Count < placed.Count)
             {
                 GameObject go = InstantiateVariant(placed[_placedMarkers.Count].Variant);
@@ -85,13 +93,14 @@ namespace TrickyTowersPuzzleEditor.Editor
             {
                 GameObject go = _placedMarkers[i];
                 if (go == null) continue;
-                go.transform.position = new Vector3(placed[i].X, placed[i].Y, 0f);
+                go.transform.position = new Vector3(placed[i].X, placed[i].Y, GhostZ);
                 go.SetActive(true);
-                bool ok = Logic.ObstacleGrid.IsInsideDomain(placed[i].X, placed[i].Y, rowMin, rowMax)
+                bool ok = Logic.ObstacleGrid.IsInsideDomain(placed[i].X, placed[i].Y, rowMin, rowMax, g)
                           && !Validity.IsOccupiedByTower(placed[i].X, placed[i].Y, worldContainer);
                 ApplyTint(go, ok
                     ? new Color(1f, 1f, 1f, 0.9f)
                     : new Color(1f, 0.25f, 0.25f, 0.85f));
+                BringSpritesToFront(go);
             }
         }
 
@@ -136,8 +145,20 @@ namespace TrickyTowersPuzzleEditor.Editor
             // Disable colliders immediately (Destroy is end-of-frame — would poison OverlapBox / bricks) (B3).
             StripPhysicsImmediate(go);
             ApplyTowerLayer(go);
+            BringSpritesToFront(go);
             Object.DontDestroyOnLoad(go);
             return go;
+        }
+
+        private static void BringSpritesToFront(GameObject go)
+        {
+            if (go == null) return;
+            SpriteRenderer[] srs = go.GetComponentsInChildren<SpriteRenderer>(true);
+            for (int i = 0; i < srs.Length; i++)
+            {
+                if (srs[i] == null) continue;
+                srs[i].sortingOrder = GhostSortingOrder;
+            }
         }
 
         private void ApplyTowerLayer(GameObject go)

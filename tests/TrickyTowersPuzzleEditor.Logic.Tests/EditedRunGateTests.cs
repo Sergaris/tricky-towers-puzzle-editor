@@ -34,5 +34,28 @@ namespace TrickyTowersPuzzleEditor.Logic.Tests
             gate.Clear();
             Assert.False(gate.ShouldSkipRegisterScore());
         }
+
+        [Fact]
+        public void TryConsumeSkipLog_OncePerRun()
+        {
+            var gate = new EditedRunGate();
+            Assert.False(gate.TryConsumeSkipLog());
+            gate.Mark();
+            Assert.True(gate.TryConsumeSkipLog());
+            Assert.False(gate.TryConsumeSkipLog());
+            Assert.False(gate.TryConsumeSkipLog());
+            gate.Clear();
+            gate.Mark();
+            Assert.True(gate.TryConsumeSkipLog());
+        }
+
+        [Theory]
+        [InlineData(1f, false)]
+        [InlineData(0.7f, true)]
+        [InlineData(0.99f, true)]
+        public void ShouldMarkForSpeed(float factor, bool expected)
+        {
+            Assert.Equal(expected, EditedRunGate.ShouldMarkForSpeed(factor));
+        }
     }
 }

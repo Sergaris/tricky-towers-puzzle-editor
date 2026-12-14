@@ -49,9 +49,11 @@ namespace TrickyTowersPuzzleEditor.Editor
             if (Input.GetKeyDown(KeyCode.E)) return EditorAction.RotateNext;
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.KeypadEnter))
                 return EditorAction.PlaceOrConfirm;
-            // Alpha2/3: ClearAll / OpenGamePause in the editor menu; while placing they cycle skin (EditorBehaviour).
-            if (Input.GetKeyDown(KeyCode.Alpha2)) return EditorAction.ClearAll;
-            if (Input.GetKeyDown(KeyCode.Alpha3)) return EditorAction.OpenGamePause;
+            // Alpha/Keypad 2/3: ClearAll / OpenGamePause in the editor menu; while placing they cycle skin.
+            if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2))
+                return EditorAction.ClearAll;
+            if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3))
+                return EditorAction.OpenGamePause;
 
             if (_moveCooldown <= 0f)
             {

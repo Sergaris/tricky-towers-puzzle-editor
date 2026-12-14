@@ -34,9 +34,17 @@ Config file (created on first launch): `BepInEx/config/sergaris.trickytowers.puz
 20. Steam overlay (Shift+Tab) during placement → after close, editor still responds (unscaled time).
 
 ## E. Edge cases
-21. Tower close to the laser (few/no free rows) → confirm K&lt;4 (or 0); vanilla NRE must **not** occur.
-22. `Editor.ExtendedArea = true` → rows below vanilla rowMin aimable when free (optional).
+21. Tower close to the laser (few/no free rows) → confirm K&lt;N (or 0); vanilla NRE must **not** occur.
+22. `Editor.LowerPlacement = true` → rows below vanilla rowMin aimable when free and on-camera; `false` → vanilla lower bound.
 23. **(M6)** If editor open fails (force via broken state if reproducible) → banner on screen, 0 obstacles, no random, `EditedRun` set so score still skipped.
+
+## H. v0.1.6 (untested in game until owner runs them)
+33. `MaxAbsX=18.5` → 38 columns aimable; `MaxAbsX=6.5` → 14 (v0.1.5). Layout cell with |x|>M stays red.
+34. Lower placement: overlap under a brick rejects; dy in saved JSON matches vanilla rowMin.
+35. `FallSpeedAccelerationFactor=0.7` → slower height ramp; fast-drop unchanged; factor≠1 → Steam skip + local record.
+36. Level 4 with EveryN=3 → place 5 obstacles; cap respected.
+37. F2 opens local leaderboard; game-over toast "Mod record" / "New mod record!"; scores.json survives Setup uninstall/update.
+38. Vanilla run (editor never opened, factor=1) → Steam submit, **no** local entry. Edited finish logs skipped RegisterScore **once**.
 
 ## F. Layouts (secondary)
 24. **(M7)** `Mode = LiveRecord`, `LayoutName = test` with **no** prior file → no "Layout load failed" banner; first confirm creates the JSON.

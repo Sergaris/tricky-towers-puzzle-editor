@@ -1,7 +1,7 @@
 {
   "guid": "sergaris.trickytowers.puzzleeditor",
   "name": "Tricky Towers Puzzle Editor",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "game": {
     "name": "Tricky Towers",
     "steamAppId": 437920,

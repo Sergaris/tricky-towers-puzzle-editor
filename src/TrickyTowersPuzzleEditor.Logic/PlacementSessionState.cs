@@ -25,39 +25,29 @@ namespace TrickyTowersPuzzleEditor.Logic
     /// </summary>
     public sealed class PlacementSessionState
     {
-        private readonly List<PlacedBlock> _placed = new List<PlacedBlock>(ObstacleGrid.MaxBlocksPerLevel);
-        private readonly List<PlacedBlock> _undoStack = new List<PlacedBlock>(ObstacleGrid.MaxBlocksPerLevel);
+        private readonly List<PlacedBlock> _placed = new List<PlacedBlock>(16);
+        private readonly List<PlacedBlock> _undoStack = new List<PlacedBlock>(16);
+        private GridSpec _grid;
 
         public EditorPhase Phase { get; private set; }
         public int Level { get; private set; }
         public int RowMin { get; private set; }
         public int RowMax { get; private set; }
+        /// <summary>Vanilla rowMin (ceil(H)+1) — layouts store dy relative to this, not RowMin.</summary>
+        public int VanillaRowMin { get; private set; }
+        public int TargetCount { get; private set; }
         public int MaxPlaceable { get; private set; }
         public float CursorX { get; private set; }
         public int CursorY { get; private set; }
         public int Variant { get; private set; }
         public bool HintPanelVisible { get; set; }
         public string StatusMessage { get; set; }
+        public GridSpec Grid { get { return _grid ?? GridSpec.Vanilla; } }
 
-        public IList<PlacedBlock> Placed
-        {
-            get { return _placed; }
-        }
-
-        public int PlacedCount
-        {
-            get { return _placed.Count; }
-        }
-
-        public bool CanPlaceMore
-        {
-            get { return _placed.Count < MaxPlaceable; }
-        }
-
-        public bool IsFull
-        {
-            get { return _placed.Count >= MaxPlaceable && MaxPlaceable > 0; }
-        }
+        public IList<PlacedBlock> Placed { get { return _placed; } }
+        public int PlacedCount { get { return _placed.Count; } }
+        public bool CanPlaceMore { get { return _placed.Count < MaxPlaceable; } }
+        public bool IsFull { get { return _placed.Count >= MaxPlaceable && MaxPlaceable > 0; } }
 
         public PlacementSessionState()
         {
@@ -65,33 +55,41 @@ namespace TrickyTowersPuzzleEditor.Logic
             HintPanelVisible = true;
             Variant = 1;
             StatusMessage = string.Empty;
+            _grid = GridSpec.Vanilla;
+            TargetCount = ObstacleGrid.VanillaBlocksPerLevel;
         }
 
-        public void Open(int level, int rowMin, int rowMax, int availableCellCount)
+        public void Open(int level, int rowMin, int rowMax, int availableCellCount, int targetCount, GridSpec grid, int vanillaRowMin)
         {
             Level = level;
             RowMin = rowMin;
             RowMax = rowMax;
-            MaxPlaceable = availableCellCount < ObstacleGrid.MaxBlocksPerLevel
-                ? availableCellCount
-                : ObstacleGrid.MaxBlocksPerLevel;
+            VanillaRowMin = vanillaRowMin;
+            _grid = grid ?? GridSpec.Vanilla;
+            if (targetCount < 0) targetCount = 0;
+            TargetCount = targetCount;
+            MaxPlaceable = availableCellCount < targetCount ? availableCellCount : targetCount;
             _placed.Clear();
             _undoStack.Clear();
             Phase = EditorPhase.Placing;
             Variant = 1;
             StatusMessage = string.Empty;
-            if (rowMax >= rowMin)
+            CursorX = 0.5f;
+            CursorY = rowMin;
+            // Prefer a column that exists in the grid
+            if (_grid.Columns.Length > 0)
             {
-                CursorX = 0.5f;
-                CursorY = rowMin;
-            }
-            else
-            {
-                CursorX = 0.5f;
-                CursorY = rowMin;
+                // centre-ish: first non-negative column
+                CursorX = _grid.Columns[_grid.Columns.Length / 2];
             }
             if (MaxPlaceable == 0)
                 Phase = EditorPhase.Confirm;
+        }
+
+        /// <summary>Back-compat overload used by older tests (vanilla 4, vanilla grid).</summary>
+        public void Open(int level, int rowMin, int rowMax, int availableCellCount)
+        {
+            Open(level, rowMin, rowMax, availableCellCount, ObstacleGrid.VanillaBlocksPerLevel, GridSpec.Vanilla, rowMin);
         }
 
         public void Close()
@@ -136,7 +134,7 @@ namespace TrickyTowersPuzzleEditor.Logic
                 reason = CellRejectReason.CapacityReached;
                 return false;
             }
-            if (!ObstacleGrid.IsInsideDomain(CursorX, CursorY, RowMin, RowMax))
+            if (!ObstacleGrid.IsInsideDomain(CursorX, CursorY, RowMin, RowMax, Grid))
             {
                 reason = CellRejectReason.OutsideDomain;
                 return false;
@@ -200,9 +198,6 @@ namespace TrickyTowersPuzzleEditor.Logic
                 Phase = EditorPhase.Placing;
         }
 
-        /// <summary>
-        /// Leave Confirm/Menu back to Placing even when the set is full (M2: Esc/B = back).
-        /// </summary>
         public void BackFromConfirm()
         {
             if (Phase == EditorPhase.Closed) return;
@@ -214,7 +209,6 @@ namespace TrickyTowersPuzzleEditor.Logic
             Phase = EditorPhase.Placing;
         }
 
-        /// <summary>From Placing with a full set, re-enter the confirm prompt.</summary>
         public void EnterConfirmIfFull()
         {
             if (IsFull || MaxPlaceable == 0)
@@ -231,14 +225,19 @@ namespace TrickyTowersPuzzleEditor.Logic
             ContinuePlacing();
         }
 
+        /// <summary>
+        /// Prefill from layout/replay. Cap shown blocks at TargetCount (extras ignored by caller banner).
+        /// Invalid cells still shown so the player can fix them (no silent drop).
+        /// </summary>
         public void Prefill(IList<PlacedBlock> blocks)
         {
             _placed.Clear();
             _undoStack.Clear();
             if (blocks == null) return;
-            // Cap at MaxBlocksPerLevel (not MaxPlaceable) so invalid replay cells can still be shown in red.
+            int cap = TargetCount > 0 ? TargetCount : ObstacleGrid.VanillaBlocksPerLevel;
+            // Allow showing up to max(cap, MaxPlaceable) invalid extras? Spec: keep first N (= TargetCount).
             int n = blocks.Count;
-            if (n > ObstacleGrid.MaxBlocksPerLevel) n = ObstacleGrid.MaxBlocksPerLevel;
+            if (n > cap) n = cap;
             for (int i = 0; i < n; i++)
             {
                 _placed.Add(blocks[i]);
@@ -264,7 +263,7 @@ namespace TrickyTowersPuzzleEditor.Logic
         public CellRejectReason ClassifyWithoutPhysics()
         {
             if (!CanPlaceMore) return CellRejectReason.CapacityReached;
-            if (!ObstacleGrid.IsInsideDomain(CursorX, CursorY, RowMin, RowMax))
+            if (!ObstacleGrid.IsInsideDomain(CursorX, CursorY, RowMin, RowMax, Grid))
                 return CellRejectReason.OutsideDomain;
             if (ContainsCell(CursorX, CursorY)) return CellRejectReason.Duplicate;
             return CellRejectReason.None;

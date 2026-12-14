@@ -3,7 +3,7 @@
        (or the reference-only stubs in lib/ref in the private dev repo).
        build.sh passes it explicitly; you can also set the TT_GAME_MANAGED env var. -->
   <PropertyGroup>
-    <Version>0.1.5</Version>
+    <Version>0.1.6</Version>
     <GameManagedDir Condition="'$(GameManagedDir)' == '' and '$(TT_GAME_MANAGED)' != ''">$(TT_GAME_MANAGED)</GameManagedDir>
     <GameManagedDir Condition="'$(GameManagedDir)' == '' and Exists('$(MSBuildThisFileDirectory)lib/ref/Assembly-CSharp.dll')">$(MSBuildThisFileDirectory)lib/ref</GameManagedDir>
     <BepInExCoreDir Condition="'$(BepInExCoreDir)' == ''">$(MSBuildThisFileDirectory)lib/bepinex/BepInEx/core</BepInExCoreDir>

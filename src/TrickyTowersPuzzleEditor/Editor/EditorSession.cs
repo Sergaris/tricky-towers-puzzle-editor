@@ -55,38 +55,43 @@ namespace TrickyTowersPuzzleEditor.Editor
                 return false;
             }
 
+            int level = ControllerAccess.Level(ctl);
             int rowMinVanilla = ObstacleGrid.ComputeRowMin(towerH);
             int rowMax = ObstacleGrid.ComputeRowMax(targetH, camOff);
-            int rowMin = ObstacleGrid.EffectiveRowMin(rowMinVanilla, Plugin.ExtendedArea.Value);
+            float bottomEdge = ControllerAccess.ReadCameraBottomEdge(ctl, towerH);
+            int rowMin = ObstacleGrid.EffectiveRowMin(rowMinVanilla, Plugin.UseLowerPlacement, bottomEdge);
+
+            GridSpec grid = Plugin.CurrentGrid();
+            int targetCount = Plugin.CurrentTargetObstacles(level);
 
             GameObject world = ControllerAccess.GameWorldContainer(ctl);
             var controllers = ControllerAccess.GameControllers(ctl);
             AbstractGameController player = (controllers != null && controllers.Count > 0) ? controllers[0] : null;
 
-            int free = Validity.CountAvailableCells(rowMin, rowMax, world);
-            // When domain empty (vanilla NRE case), still open confirm-with-zero path.
+            int free = Validity.CountAvailableCells(rowMin, rowMax, grid, world, targetCount);
             var session = new EditorSession();
             session.Controller = ctl;
             session._worldContainer = world;
             session._player = player;
             session.State = new PlacementSessionState();
-            session.State.Open(ControllerAccess.Level(ctl), rowMin, rowMax, free);
+            session.State.Open(level, rowMin, rowMax, free, targetCount, grid, rowMinVanilla);
 
             RunState.MarkEdited();
+            RunState.NoteLevel(level);
             Current = session;
             EditorBehaviour.EnsureExists().Bind(session);
 
             session.ApplyModePrefill(rowMinVanilla);
-            if (Plugin.ProbeLogging.Value)
-            {
-                Plugin.Log.LogInfo(string.Format(
-                    "[editor] open level={0} rows {1}..{2} free={3} maxPlaceable={4} mode={5}",
-                    session.State.Level, rowMin, rowMax, free, session.State.MaxPlaceable, Plugin.Mode.Value));
-            }
+            // Always log once per open so LowerPlacement is unambiguous in-game (round-10).
+            Plugin.Log.LogInfo(string.Format(
+                "[editor] open level={0} rows {1}..{2} worldY (V={3} lower={4}) H={5:F2} cameraBottom={6:F2} free≥{7} target={8} maxPlaceable={9} cols={10} mode={11}",
+                session.State.Level, rowMin, rowMax, rowMinVanilla, Plugin.UseLowerPlacement,
+                towerH, bottomEdge, free, targetCount,
+                session.State.MaxPlaceable, grid.Columns.Length, Plugin.Mode.Value));
             return true;
         }
 
-        private void ApplyModePrefill(int rowMinForDy)
+        private void ApplyModePrefill(int rowMinVanilla)
         {
             EditorMode mode = Plugin.ParseMode();
             if (mode == EditorMode.Live) return;
@@ -114,7 +119,7 @@ namespace TrickyTowersPuzzleEditor.Editor
                 return;
             }
 
-            // Replay
+            // Replay — dy relative to VANILLA rowMin, not effective L.
             LayoutLevel entry = doc.FindLevel(State.Level);
             if (entry == null)
             {
@@ -122,16 +127,16 @@ namespace TrickyTowersPuzzleEditor.Editor
                 return;
             }
 
-            List<PlacedBlock> prefilled = LayoutConverter.ToPlaced(entry, State.RowMin);
+            List<PlacedBlock> prefilled = LayoutConverter.ToPlaced(entry, rowMinVanilla);
             _replayPrefillInvalid = false;
             for (int i = 0; i < prefilled.Count; i++)
             {
                 PlacedBlock b = prefilled[i];
-                bool ok = ObstacleGrid.IsInsideDomain(b.X, b.Y, State.RowMin, State.RowMax)
+                // Outside MaxAbsX / domain stays invalid (red) — never clamp silently.
+                bool ok = ObstacleGrid.IsInsideDomain(b.X, b.Y, State.RowMin, State.RowMax, State.Grid)
                           && !Validity.IsOccupiedByTower(b.X, b.Y, _worldContainer);
                 if (!ok) _replayPrefillInvalid = true;
             }
-            // Prefill even invalid cells (SPEC: show in red; player must fix — no randomness).
             State.Prefill(prefilled);
             if (_replayPrefillInvalid)
             {
@@ -158,23 +163,17 @@ namespace TrickyTowersPuzzleEditor.Editor
         {
             if (IsClosed) return;
 
-            // Refuse confirm while any placed cell is invalid (replay prefill / tower moved).
             IList<PlacedBlock> check = State.Placed;
             for (int i = 0; i < check.Count; i++)
             {
                 PlacedBlock b = check[i];
-                if (!ObstacleGrid.IsInsideDomain(b.X, b.Y, State.RowMin, State.RowMax)
+                if (!ObstacleGrid.IsInsideDomain(b.X, b.Y, State.RowMin, State.RowMax, State.Grid)
                     || Validity.IsOccupiedByTower(b.X, b.Y, _worldContainer))
                 {
                     _banner = "Fix invalid cells before confirm (no randomness).";
                     State.ContinuePlacing();
                     return;
                 }
-            }
-            if (State.MaxPlaceable > 0 && State.PlacedCount < State.MaxPlaceable && !State.IsFull)
-            {
-                // Allow fewer only when MaxPlaceable was reduced (few free cells); otherwise require full set.
-                // MaxPlaceable already encodes available-cell cap from Open().
             }
             if (State.PlacedCount < State.MaxPlaceable)
             {
@@ -205,15 +204,20 @@ namespace TrickyTowersPuzzleEditor.Editor
                 runner.AddEffect(new DelayEffect(0.1f));
                 string audio = AudioName.SPAWN_PUZZLE_BLOCK_ + UnityEngine.Random.Range(1, 4);
                 runner.AddEffect(new LocalAudioEffect(audio, 1f, 0f, 1f, false, false, false));
-                // M3: spawn the chosen skin via fixed-variant effect (same TowerPiece / RequestWorldObject path).
                 runner.AddEffect(new SpawnFixedPuzzleObstacleEffect(player, tower, world, pos, blocks[i].Variant));
             }
             runner.AddEffect(new DelayEffect(0.3f));
             runner.AddEffect(endFlow);
 
+            RunState.NoteObstaclesPlaced(blocks.Count);
             RecordIfNeeded();
-            if (Plugin.ProbeLogging.Value)
-                Plugin.Log.LogInfo("[editor] confirmed " + blocks.Count + " blocks; fixed-variant effects enqueued");
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                Plugin.Log.LogInfo(string.Format(
+                    "[editor] placed cell[{0}] x={1:0.##} y={2} (rowMin={3} V={4})",
+                    i, blocks[i].X, blocks[i].Y, State.RowMin, State.VanillaRowMin));
+            }
+            Plugin.Log.LogInfo("[editor] confirmed " + blocks.Count + " blocks; fixed-variant effects enqueued");
             CloseInternal(true);
         }
 
@@ -222,7 +226,8 @@ namespace TrickyTowersPuzzleEditor.Editor
             if (Plugin.ParseMode() != EditorMode.LiveRecord) return;
             if (_recordingDoc == null)
                 _recordingDoc = new LayoutDocument();
-            LayoutLevel entry = LayoutConverter.FromPlaced(State.Level, State.RowMin, State.Placed);
+            // dy vs VANILLA rowMin
+            LayoutLevel entry = LayoutConverter.FromPlaced(State.Level, State.VanillaRowMin, State.Placed);
             _recordingDoc.UpsertLevel(entry);
             string err;
             LayoutStore.TrySave(Plugin.LayoutName.Value, _recordingDoc, out err);

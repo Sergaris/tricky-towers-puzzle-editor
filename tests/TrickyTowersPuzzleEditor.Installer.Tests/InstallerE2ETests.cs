@@ -215,17 +215,22 @@ namespace TrickyTowersPuzzleEditor.Installer.Tests
             File.WriteAllText(Path.Combine(game, "BepInEx/plugins/Other/OtherMod.dll"), "other-mod");
             File.WriteAllText(Path.Combine(game, "BepInEx/config/TrickyTowersPuzzleEditor/layouts/mine.json"), "layout-v1");
             File.WriteAllText(Path.Combine(game, "BepInEx/LogOutput.log"), "log");
+            // Local mod leaderboard — user data, must survive update/uninstall like layouts.
+            string scoresPath = Path.Combine(game, "BepInEx/config/sergaris.trickytowers.puzzleeditor.scores.json");
+            File.WriteAllText(scoresPath, "{\"version\":1,\"entries\":[]}");
 
             Assert.True(Make(game, _pluginV2).Install());
             Assert.True(File.Exists(Path.Combine(game, "winhttp.dll")));
             Assert.True(File.Exists(Path.Combine(game, "BepInEx/core/BepInEx.dll")));
             Assert.Equal("other-mod", File.ReadAllText(Path.Combine(game, "BepInEx/plugins/Other/OtherMod.dll")));
             Assert.Equal("layout-v1", File.ReadAllText(Path.Combine(game, "BepInEx/config/TrickyTowersPuzzleEditor/layouts/mine.json")));
+            Assert.Equal("{\"version\":1,\"entries\":[]}", File.ReadAllText(scoresPath));
 
             Assert.True(Make(game).Uninstall());
             Assert.Equal("other-mod", File.ReadAllText(Path.Combine(game, "BepInEx/plugins/Other/OtherMod.dll")));
             Assert.Equal("layout-v1", File.ReadAllText(Path.Combine(game, "BepInEx/config/TrickyTowersPuzzleEditor/layouts/mine.json")));
             Assert.Equal("log", File.ReadAllText(Path.Combine(game, "BepInEx/LogOutput.log")));
+            Assert.Equal("{\"version\":1,\"entries\":[]}", File.ReadAllText(scoresPath));
             Assert.False(File.Exists(Path.Combine(game, "winhttp.dll")));
             Assert.False(File.Exists(Path.Combine(game, "BepInEx/core/BepInEx.dll")));
         }

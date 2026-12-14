@@ -6,12 +6,12 @@ namespace TrickyTowersPuzzleEditor.Editor
 {
     /// <summary>
     /// Physics overlap check for a candidate cell. Reuses a buffer — no per-frame alloc.
-    /// OverlapBoxNonAlloc exists on Unity 5.5 (M5: no dead try/catch fallback).
+    /// Overlap centre is (x, y − 0.5) — matches HousePuzzleProPiece BoxCollider2D.
     /// </summary>
     internal static class Validity
     {
         private static readonly Collider2D[] OverlapBuffer = new Collider2D[16];
-        private static readonly List<GridCell> DomainScratch = new List<GridCell>(128);
+        private static readonly List<GridCell> DomainScratch = new List<GridCell>(512);
 
         /// <summary>Default size; overridden when ProbeOnly logs real prefab BoxCollider2D bounds.</summary>
         public static Vector2 OverlapSize = new Vector2(ObstacleGrid.OverlapBoxSize, ObstacleGrid.OverlapBoxSize);
@@ -30,22 +30,33 @@ namespace TrickyTowersPuzzleEditor.Editor
             int mask = ~0;
             if (worldContainer != null)
                 mask = 1 << worldContainer.layer;
-            Vector2 center = new Vector2(x, y);
+            // The obstacle collider centre is at y − 0.5 of the cell, not at y (see SPEC).
+            Vector2 center = new Vector2(x, y - 0.5f);
             int count = Physics2D.OverlapBoxNonAlloc(center, OverlapSize, 0f, OverlapBuffer, mask);
             return count > 0;
         }
 
-        public static int CountAvailableCells(int rowMin, int rowMax, GameObject worldContainer)
+        /// <summary>Count free cells; stop once stopAfter free cells found (0 = no early stop).</summary>
+        public static int CountAvailableCells(int rowMin, int rowMax, GridSpec grid, GameObject worldContainer, int stopAfter)
         {
-            ObstacleGrid.CollectDomainCells(rowMin, rowMax, DomainScratch);
+            ObstacleGrid.CollectDomainCells(rowMin, rowMax, grid ?? GridSpec.Vanilla, DomainScratch);
             int free = 0;
             for (int i = 0; i < DomainScratch.Count; i++)
             {
                 GridCell c = DomainScratch[i];
                 if (!IsOccupiedByTower(c.X, c.Y, worldContainer))
+                {
                     free++;
+                    if (stopAfter > 0 && free >= stopAfter)
+                        return free;
+                }
             }
             return free;
+        }
+
+        public static int CountAvailableCells(int rowMin, int rowMax, GameObject worldContainer)
+        {
+            return CountAvailableCells(rowMin, rowMax, GridSpec.Vanilla, worldContainer, 0);
         }
 
         public static string MessageFor(CellRejectReason reason)

@@ -11,7 +11,8 @@ namespace TrickyTowersPuzzleEditor.Installer
 
         static string MakePath()
         {
-            string name = "TrickyTowersPuzzleEditor-Setup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log";
+            // Milliseconds so concurrent install/uninstall attempts get distinct log files (round-10).
+            string name = "TrickyTowersPuzzleEditor-Setup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".log";
             string[] dirs =
             {
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TrickyTowersPuzzleEditor", "logs"),

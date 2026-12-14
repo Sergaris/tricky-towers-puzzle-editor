@@ -1,11 +1,14 @@
+using System.Collections.Generic;
 using TrickyTowersPuzzleEditor.Core;
+using TrickyTowersPuzzleEditor.LocalScore;
 using TrickyTowersPuzzleEditor.Logic;
 using UnityEngine;
 
 namespace TrickyTowersPuzzleEditor.Editor
 {
     /// <summary>
-    /// DontDestroyOnLoad host: unscaled Update for input, OnGUI hint/menu (SPEC).
+    /// DontDestroyOnLoad host: unscaled Update for input, OnGUI hint/menu/local-lb (SPEC).
+    /// In-game UI untested in the real game.
     /// </summary>
     internal sealed class EditorBehaviour : MonoBehaviour
     {
@@ -17,6 +20,11 @@ namespace TrickyTowersPuzzleEditor.Editor
         private Vector3 _lastMouse;
         private bool _pauseMenuSeenEnabled;
         private float _bannerUntil;
+        private bool _localLbVisible;
+        private float _gameOverToastUntil;
+        private Vector2 _lbScroll;
+        private Rect _lbRect;
+        private bool _lbRectValid;
 
         public static EditorBehaviour EnsureExists()
         {
@@ -47,6 +55,12 @@ namespace TrickyTowersPuzzleEditor.Editor
             _instance._pauseMenuSeenEnabled = false;
         }
 
+        public static void NotifyLocalScoreRecorded()
+        {
+            EnsureExists();
+            _instance._gameOverToastUntil = Time.realtimeSinceStartup + 8f;
+        }
+
         public static void ShowTransientBanner(string message, float seconds)
         {
             EnsureExists();
@@ -56,10 +70,24 @@ namespace TrickyTowersPuzzleEditor.Editor
 
         private void Update()
         {
-            // Show pending banner even without a session (M6 failed-open).
             if (!string.IsNullOrEmpty(RunState.PendingBanner)
                 && Time.realtimeSinceStartup > _bannerUntil)
                 RunState.PendingBanner = null;
+
+            // F2 (configurable) toggles local leaderboard anywhere the host lives.
+            try
+            {
+                KeyCode key = Plugin.LocalLeaderboardToggleKey != null
+                    ? Plugin.LocalLeaderboardToggleKey.Value
+                    : KeyCode.F2;
+                if (Input.GetKeyDown(key))
+                    _localLbVisible = !_localLbVisible;
+            }
+            catch { }
+
+            // Consume clicks over the F2 panel so they do not reach the game/editor (round-9 nit).
+            bool blockLb = _localLbVisible && _lbRectValid && IsGuiMouseOver(_lbRect);
+            RunState.LocalLeaderboardBlocksInput = blockLb;
 
             if (_session == null || _session.IsClosed) return;
 
@@ -72,7 +100,14 @@ namespace TrickyTowersPuzzleEditor.Editor
                 return;
             }
 
-            // Mouse aim
+            if (blockLb)
+            {
+                // Still refresh ghosts while panel is open, but do not aim/place from mouse.
+                _ghost.HideGhost();
+                _ghost.SyncPlacedMarkers(state.Placed, state.RowMin, state.RowMax, state.Grid, _session.WorldContainer);
+                return;
+            }
+
             Vector3 mouse = _input.MouseScreenPosition;
             if ((mouse - _lastMouse).sqrMagnitude > 0.01f)
             {
@@ -85,7 +120,6 @@ namespace TrickyTowersPuzzleEditor.Editor
             EditorAction action = _input.Poll(dt);
             HandleAction(action, state);
 
-            // Ghost / markers
             if (state.Phase == EditorPhase.Placing)
             {
                 CellRejectReason reason = Validity.Classify(state, _session.WorldContainer);
@@ -96,7 +130,7 @@ namespace TrickyTowersPuzzleEditor.Editor
             {
                 _ghost.HideGhost();
             }
-            _ghost.SyncPlacedMarkers(state.Placed, state.RowMin, state.RowMax, _session.WorldContainer);
+            _ghost.SyncPlacedMarkers(state.Placed, state.RowMin, state.RowMax, state.Grid, _session.WorldContainer);
         }
 
         private void UpdatePausePassThrough(PlacementSessionState state)
@@ -104,7 +138,6 @@ namespace TrickyTowersPuzzleEditor.Editor
             bool pauseOn = GameTypeAccess.IsPauseMenuEnabled();
             if (pauseOn) _pauseMenuSeenEnabled = true;
 
-            // Escape hatch: Esc / B while pause is not up → return to editor (B2).
             EditorAction action = _input.Poll(Time.unscaledDeltaTime);
             if (!_pauseMenuSeenEnabled
                 && (action == EditorAction.OpenMenu || action == EditorAction.UndoOrBack))
@@ -113,14 +146,12 @@ namespace TrickyTowersPuzzleEditor.Editor
                 return;
             }
 
-            // Resume / pause closed after we saw it open → back to placing (B2).
             if (_pauseMenuSeenEnabled && !pauseOn && Time.timeScale > 0.01f)
             {
                 ExitPausePassThrough(state);
                 return;
             }
 
-            // Also treat timeScale restore alone if PauseMenu.enabled flickers.
             if (_pauseMenuSeenEnabled && !pauseOn && Time.timeScale >= 1f - 0.001f)
             {
                 ExitPausePassThrough(state);
@@ -131,11 +162,9 @@ namespace TrickyTowersPuzzleEditor.Editor
         {
             RunState.PassInputThrough = false;
             _pauseMenuSeenEnabled = false;
-            // N2: if pause menu was missing / Esc hatch left timeScale at 0, unfreeze so DelayEffects run.
             if (!GameTypeAccess.IsPauseMenuEnabled() && Time.timeScale < 0.01f)
                 GameTypeAccess.EnsureTimeScaleRunning();
             state.EndPassInputToPause();
-            // N1: PauseMenu hides the cursor; show it again for mouse placing.
             _ghost.ShowCursorForEditor();
             if (_session != null && _session.WorldContainer != null)
                 _ghost.SetTowerLayer(sessionWorldLayer());
@@ -159,25 +188,25 @@ namespace TrickyTowersPuzzleEditor.Editor
                 Vector3 sp = Input.mousePosition;
                 sp.z = -cam.transform.position.z;
                 Vector3 world = cam.ScreenToWorldPoint(sp);
-                float x = ObstacleGrid.SnapX(world.x);
+                float x = ObstacleGrid.SnapX(world.x, state.Grid);
                 int y = ObstacleGrid.SnapY(world.y, state.RowMin, state.RowMax);
                 state.SetCursor(x, y);
             }
             catch (System.Exception)
             {
-                // Camera may be missing mid-teardown.
             }
         }
 
         private void HandleAction(EditorAction action, PlacementSessionState state)
         {
-            if (action == EditorAction.None) return;
-
+            // Menu digit hotkeys must run even when Poll returns None (Alpha1 is not an EditorAction).
             if (state.Phase == EditorPhase.Menu)
             {
                 HandleMenuAction(action, state);
                 return;
             }
+
+            if (action == EditorAction.None) return;
 
             switch (action)
             {
@@ -185,7 +214,6 @@ namespace TrickyTowersPuzzleEditor.Editor
                     state.HintPanelVisible = !state.HintPanelVisible;
                     break;
                 case EditorAction.OpenMenu:
-                    // M2: Esc on Confirm = back to Placing, not the editor menu.
                     if (state.Phase == EditorPhase.Confirm)
                         state.BackFromConfirm();
                     else
@@ -198,11 +226,9 @@ namespace TrickyTowersPuzzleEditor.Editor
                     if (state.Phase == EditorPhase.Placing) state.CycleVariant(-1);
                     break;
                 case EditorAction.ClearAll:
-                    // While placing: keys 2 / gamepad X also cycle skin (documented in hint).
                     if (state.Phase == EditorPhase.Placing) state.CycleVariant(-1);
                     break;
                 case EditorAction.OpenGamePause:
-                    // While placing: keys 3 / gamepad Y also cycle skin (documented in hint).
                     if (state.Phase == EditorPhase.Placing) state.CycleVariant(1);
                     break;
                 case EditorAction.UndoOrBack:
@@ -243,18 +269,22 @@ namespace TrickyTowersPuzzleEditor.Editor
 
         private void HandleMenuAction(EditorAction action, PlacementSessionState state)
         {
-            // 1/A continue · 2/X clear · 3/Y open pause · Esc/B back (M1)
-            if (action == EditorAction.PlaceOrConfirm || Input.GetKeyDown(KeyCode.Alpha1))
+            // Digits: top-row Alpha1..3 and keypad Keypad1..3 (round-10).
+            bool dig1 = Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1);
+            bool dig2 = Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2);
+            bool dig3 = Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3);
+
+            if (action == EditorAction.PlaceOrConfirm || dig1)
             {
                 state.ContinuePlacing();
                 return;
             }
-            if (action == EditorAction.ClearAll || Input.GetKeyDown(KeyCode.Alpha2))
+            if (action == EditorAction.ClearAll || dig2)
             {
                 state.ClearAll();
                 return;
             }
-            if (action == EditorAction.OpenGamePause || Input.GetKeyDown(KeyCode.Alpha3))
+            if (action == EditorAction.OpenGamePause || dig3)
             {
                 BeginGamePause(state);
                 return;
@@ -285,7 +315,6 @@ namespace TrickyTowersPuzzleEditor.Editor
             bool opened = GameTypeAccess.TryOpenPause(id);
             if (!opened)
             {
-                // Fallback: pass-through so the next Esc/Start reaches vanilla PAUSE (B2).
                 state.StatusMessage = "Press Esc/Start for game pause (Quit/Retry)";
                 if (Plugin.ProbeLogging.Value)
                     Plugin.Log.LogWarning("[editor] _PauseGame unavailable; waiting for vanilla PAUSE via pass-through");
@@ -298,12 +327,13 @@ namespace TrickyTowersPuzzleEditor.Editor
 
         private static void NudgeCursor(PlacementSessionState state, EditorAction action)
         {
+            float[] cols = state.Grid.Columns;
             float x = state.CursorX;
             int y = state.CursorY;
             int colIndex = 0;
-            for (int i = 0; i < ObstacleGrid.Columns.Length; i++)
+            for (int i = 0; i < cols.Length; i++)
             {
-                float d = ObstacleGrid.Columns[i] - x;
+                float d = cols[i] - x;
                 if (d < 0f) d = -d;
                 if (d < 0.001f) { colIndex = i; break; }
             }
@@ -313,7 +343,7 @@ namespace TrickyTowersPuzzleEditor.Editor
                     if (colIndex > 0) colIndex--;
                     break;
                 case EditorAction.MoveRight:
-                    if (colIndex < ObstacleGrid.Columns.Length - 1) colIndex++;
+                    if (colIndex < cols.Length - 1) colIndex++;
                     break;
                 case EditorAction.MoveUp:
                     y++;
@@ -322,20 +352,17 @@ namespace TrickyTowersPuzzleEditor.Editor
                     y--;
                     break;
             }
-            x = ObstacleGrid.Columns[colIndex];
+            x = cols[colIndex];
             y = ObstacleGrid.SnapY(y, state.RowMin, state.RowMax);
             state.SetCursor(x, y);
         }
 
         private void OnGUI()
         {
-            if (!string.IsNullOrEmpty(RunState.PendingBanner))
-            {
-                GUI.color = new Color(0f, 0f, 0f, 0.7f);
-                GUI.Box(new Rect(12f, 12f, 480f, 40f), GUIContent.none);
-                GUI.color = Color.white;
-                GUI.Label(new Rect(20f, 20f, 460f, 28f), RunState.PendingBanner);
-            }
+            DrawPendingBanner();
+            DrawGameOverToast();
+            if (_localLbVisible)
+                DrawLocalLeaderboard();
 
             if (_session == null || _session.IsClosed) return;
             PlacementSessionState state = _session.State;
@@ -365,14 +392,14 @@ namespace TrickyTowersPuzzleEditor.Editor
             if (state.Phase == EditorPhase.Menu)
             {
                 GUILayout.Label("Editor menu");
-                GUILayout.Label("1 / A     Continue placing");
-                GUILayout.Label("2 / X     Clear all");
-                GUILayout.Label("3 / Y     Open game pause (Quit/Retry)");
-                GUILayout.Label("Esc / B   Back");
+                GUILayout.Label("1 / Num1       Continue placing");
+                GUILayout.Label("2 / Num2 / X   Clear all");
+                GUILayout.Label("3 / Num3 / Y   Open game pause (Quit/Retry)");
+                GUILayout.Label("Esc / B        Back");
             }
             else if (state.Phase == EditorPhase.Confirm)
             {
-                if (state.MaxPlaceable < ObstacleGrid.MaxBlocksPerLevel)
+                if (state.MaxPlaceable < state.TargetCount)
                     GUILayout.Label(string.Format("Only {0} cells available — confirm {1}? Enter/A = yes, Esc/B = back",
                         state.MaxPlaceable, state.PlacedCount));
                 else
@@ -382,12 +409,104 @@ namespace TrickyTowersPuzzleEditor.Editor
             {
                 GUILayout.Label(string.Format("Place obstacles {0}/{1}  (level {2})",
                     state.PlacedCount, state.MaxPlaceable, state.Level));
-                GUILayout.Label(string.Format("Rows {0}..{1}  skin {2}/11 (spawned; no grass)", state.RowMin, state.RowMax, state.Variant));
-                GUILayout.Label("LMB/A place · RMB/wheel/Q/E/2/3/X/Y/bumpers cycle skin · Ctrl+Z/B undo · Esc menu · F1");
+                GUILayout.Label(string.Format("Rows {0}..{1}  skin {2}/11 (appearance only — does not rotate the piece)",
+                    state.RowMin, state.RowMax, state.Variant));
+                GUILayout.Label("LMB/A place · RMB/wheel/Q/E/2/3/X/Y/bumpers cycle skin · Ctrl+Z/B undo · Esc menu · F1 · F2 scores");
                 if (!string.IsNullOrEmpty(state.StatusMessage))
                     GUILayout.Label(state.StatusMessage);
             }
             GUILayout.EndArea();
+        }
+
+        private void DrawPendingBanner()
+        {
+            if (string.IsNullOrEmpty(RunState.PendingBanner)) return;
+            GUI.color = new Color(0f, 0f, 0f, 0.7f);
+            GUI.Box(new Rect(12f, 12f, 480f, 40f), GUIContent.none);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(20f, 20f, 460f, 28f), RunState.PendingBanner);
+        }
+
+        private void DrawGameOverToast()
+        {
+            if (RunState.LastLocalRecord == null) return;
+            if (Time.realtimeSinceStartup > _gameOverToastUntil && _gameOverToastUntil > 0f
+                && !_localLbVisible)
+                return;
+
+            LocalScoreEntry e = RunState.LastLocalRecord;
+            string line;
+            if (RunState.LastLocalIsNewBest)
+                line = string.Format("New mod record! {0:0}  (best: {1:0})", e.Score, RunState.LastLocalBest);
+            else
+                line = string.Format("Mod record: {0:0} (best: {1:0})", e.Score, RunState.LastLocalBest);
+
+            float top = 56f;
+            GUI.color = new Color(0f, 0f, 0f, 0.75f);
+            GUI.Box(new Rect(12f, top, 420f, 36f), GUIContent.none);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(20f, top + 8f, 400f, 24f), line);
+        }
+
+        private void DrawLocalLeaderboard()
+        {
+            LocalScoreboardDocument doc;
+            try { doc = LocalScoreStore.Get(); }
+            catch { return; }
+
+            float w = 560f;
+            float h = 360f;
+            float x = (Screen.width - w) * 0.5f;
+            float y = (Screen.height - h) * 0.5f;
+            _lbRect = new Rect(x, y, w, h);
+            _lbRectValid = true;
+
+            // Swallow mouse events over the panel so IMGUI clicks do not fall through (round-9 nit).
+            Event ev = Event.current;
+            if (ev != null && _lbRect.Contains(ev.mousePosition)
+                && (ev.type == EventType.MouseDown || ev.type == EventType.MouseUp
+                    || ev.type == EventType.MouseDrag || ev.type == EventType.ScrollWheel))
+            {
+                ev.Use();
+            }
+
+            GUI.color = new Color(0f, 0f, 0f, 0.85f);
+            GUI.Box(_lbRect, GUIContent.none);
+            GUI.color = Color.white;
+            GUILayout.BeginArea(new Rect(x + 10f, y + 8f, w - 20f, h - 16f));
+            GUILayout.Label("Local mod leaderboard (this PC only) — F2 to close");
+            GUILayout.Label("Rank  Score   Lvl  When                 Settings");
+            _lbScroll = GUILayout.BeginScrollView(_lbScroll, GUILayout.Height(h - 70f));
+            IList<LocalScoreEntry> entries = doc.Entries;
+            if (entries == null || entries.Count == 0)
+            {
+                GUILayout.Label("(no modded runs yet)");
+            }
+            else
+            {
+                LocalScoreEntry current = RunState.LastLocalRecord;
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    LocalScoreEntry e = entries[i];
+                    bool mark = current != null
+                        && Mathf.Abs(e.Score - current.Score) < 0.01f
+                        && e.WhenLocal == current.WhenLocal;
+                    string prefix = mark ? ">" : " ";
+                    string when = e.WhenLocal ?? "";
+                    if (when.Length > 19) when = when.Substring(0, 19);
+                    GUILayout.Label(string.Format("{0}{1,3}  {2,7:0}  {3,3}  {4,-19}  {5}",
+                        prefix, i + 1, e.Score, e.Level, when, e.SettingsSummary()));
+                }
+            }
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
+        }
+
+        /// <summary>GUI Y grows down; Input.mousePosition Y grows up.</summary>
+        private static bool IsGuiMouseOver(Rect guiRect)
+        {
+            Vector2 guiMouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+            return guiRect.Contains(guiMouse);
         }
 
         private void OnDestroy()

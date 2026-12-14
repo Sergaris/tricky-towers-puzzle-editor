@@ -64,12 +64,14 @@ namespace TrickyTowersPuzzleEditor.Installer.Tests
             // User data that must survive uninstall
             Write(Path.Combine(game, "BepInEx/plugins/Other/OtherMod.dll"), "other-mod");
             Write(Path.Combine(game, "BepInEx/config/TrickyTowersPuzzleEditor/layouts/mine.json"), "{\"blocks\":[]}");
+            Write(Path.Combine(game, "BepInEx/config/sergaris.trickytowers.puzzleeditor.scores.json"), "{\"version\":1,\"entries\":[]}");
             Write(Path.Combine(game, "BepInEx/LogOutput.log"), "log line");
 
             Assert.True(InstallOps.UninstallFromState(game, st, out _));
 
             Assert.True(File.Exists(Path.Combine(game, "BepInEx/plugins/Other/OtherMod.dll")));
             Assert.True(File.Exists(Path.Combine(game, "BepInEx/config/TrickyTowersPuzzleEditor/layouts/mine.json")));
+            Assert.True(File.Exists(Path.Combine(game, "BepInEx/config/sergaris.trickytowers.puzzleeditor.scores.json")));
             Assert.True(File.Exists(Path.Combine(game, "BepInEx/LogOutput.log")));
             Assert.False(File.Exists(Path.Combine(game, "BepInEx/plugins/TrickyTowersPuzzleEditor/TrickyTowersPuzzleEditor.dll")));
             Assert.False(File.Exists(Path.Combine(game, "winhttp.dll")));
